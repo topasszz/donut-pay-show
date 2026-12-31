@@ -57,7 +57,18 @@ public class DonutPayShow implements ClientModInitializer {
                         .then(ClientCommands.argument("poso", StringArgumentType.word())
                                 .executes(ctx -> {
                                     String me = Minecraft.getInstance().getUser().getName();
-                                    read(me + " paid you $" + StringArgumentType.getString(ctx, "poso"));
+                                    String poso = StringArgumentType.getString(ctx, "poso");
+                                    if (poso.equalsIgnoreCase("all")) {
+                                        // Deixnei kai ta 50 me ti seira
+                                        for (int i = 0; i < 50; i++) {
+                                            read(me + " paid you $" + (i == 0 ? "50" : i * 100) + "M");
+                                        }
+                                    } else if (poso.equalsIgnoreCase("stop")) {
+                                        queue.clear();
+                                        current = null;
+                                    } else {
+                                        read(me + " paid you $" + poso);
+                                    }
                                     return 1;
                                 }))));
     }
@@ -74,7 +85,7 @@ public class DonutPayShow implements ClientModInitializer {
             case "T" -> amount *= 1e12;
             default -> { }
         }
-        if (queue.size() < 20) {
+        if (queue.size() < 60) {
             queue.add(new Payment(m.group(1), amount, "$" + m.group(2) + suffix));
         }
     }
@@ -85,7 +96,7 @@ public class DonutPayShow implements ClientModInitializer {
     }
 
     private static long duration(float p) {
-        return 3000 + (long) (p * 5000);
+        return 4000 + (long) (p * 4000);
     }
 
     private void tick(Minecraft client) {
@@ -116,60 +127,41 @@ public class DonutPayShow implements ClientModInitializer {
 
     private void render(GuiGraphicsExtractor g) {
         if (current == null) return;
-        Minecraft client = Minecraft.getInstance();
-        Font font = client.font;
+        Font font = Minecraft.getInstance().font;
         float p = power(current.amount());
         long age = System.currentTimeMillis() - start;
         float t = age / (float) duration(p);
         if (t >= 1) return;
 
-        int w = g.guiWidth();
-        int h = g.guiHeight();
+        int level = Scenes.level(current.amount());
         float fade = t > 0.85f ? (1 - t) / 0.15f : 1;
-        float pop = Math.min(1, age / 350f);
-        pop = 1 + 2.7f * (float) Math.pow(pop - 1, 3) + 1.7f * (float) Math.pow(pop - 1, 2);
-
-        int color = p < 0.5f ? 0x55FF55
-                : p < 0.8f ? 0xFFD700
-                : java.awt.Color.HSBtoRGB((age % 1500) / 1500f, 0.8f, 1f) & 0xFFFFFF;
-
-        // Apalo xroma sto fonto gia megala posa
-        if (p >= 0.5f) {
-            int a = (int) (fade * p * (40 + 20 * Math.sin(age / 250.0)));
-            g.fill(0, 0, w, h, argb(a, color));
-        }
-
-        // Konfeti / lefta pou peftoun
-        int count = (int) (20 + p * p * 280);
-        Random fixed = new Random(start);
-        for (int i = 0; i < count; i++) {
-            int x = fixed.nextInt(Math.max(1, w));
-            float speed = 0.04f + fixed.nextFloat() * (0.08f + p * 0.2f);
-            int y = (int) ((fixed.nextInt(Math.max(1, h)) + age * speed) % h);
-            int c = java.awt.Color.HSBtoRGB(fixed.nextFloat(), 0.8f, 1f) & 0xFFFFFF;
-            if (p >= 0.5f && i % 6 == 0) {
-                g.text(font, "$", x, y, argb((int) (255 * fade), 0x55FF55));
-            } else {
-                g.fill(x, y, x + 3, y + 3, argb((int) (220 * fade), c));
-            }
-        }
-
-        // Kentriki karta: skin, onoma, poso. Megalonei kai trantazetai me to poso.
-        float shake = p >= 0.5f ? (p - 0.4f) * 8 * fade : 0;
-        float scale = Math.max(0.01f, (1 + p * 1.2f) * pop);
-        scale = Math.min(scale, h / 140f);
+        // Ola zografizontai se "eikoniki" othoni ypsous 270
+        float unit = g.guiHeight() / 270f;
+        int w = (int) (g.guiWidth() / unit);
+        float crazy = level / 49f;
+        float shake = level >= 20 ? (1 + crazy * 7) * fade : 0;
 
         g.pose().pushMatrix();
-        g.pose().translate(w / 2f + (random.nextFloat() - 0.5f) * shake,
-                h / 3f + (random.nextFloat() - 0.5f) * shake);
-        g.pose().scale(scale, scale);
+        g.pose().scale(unit, unit);
+        g.pose().translate((random.nextFloat() - 0.5f) * shake, (random.nextFloat() - 0.5f) * shake);
 
+        new Scenes(g, font, w, 270, age, t, fade, start).draw(level);
+
+        // Karta: skin, onoma, poso
+        float pop = Math.min(1, age / 350f);
+        float scale = Math.max(0.01f, (1.1f + crazy * 0.3f) * pop);
+        g.pose().pushMatrix();
+        g.pose().translate(w / 2f, 190);
+        g.pose().scale(scale, scale);
+        g.fill(-70, -36, 70, 34, argb((int) (150 * fade), 0x000000));
         if (skin != null) {
-            PlayerFaceExtractor.extractRenderState(g, skin.get().playerSkin(), -20, -42, 40);
+            PlayerFaceExtractor.extractRenderState(g, skin.get().playerSkin(), -16, -32, 32);
         }
         int alpha = Math.max(8, (int) (255 * fade));
         g.centeredText(font, current.name(), 0, 4, argb(alpha, 0xFFFFFF));
-        g.centeredText(font, "se ekane pay " + current.label(), 0, 16, argb(alpha, color));
+        g.centeredText(font, "PAID YOU " + current.label(), 0, 15, argb(alpha, 0x55FF55));
+        g.centeredText(font, "#" + (level + 1) + " " + Scenes.NAMES[level], 0, 25, argb(alpha, 0xFFD700));
+        g.pose().popMatrix();
         g.pose().popMatrix();
     }
 
