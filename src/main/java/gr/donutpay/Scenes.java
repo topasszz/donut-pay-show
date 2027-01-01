@@ -17,8 +17,107 @@ final class Scenes {
         "PLANET BOOM", "TWIN DRAGONS", "VOID DRAGON", "NUKE RAIN", "BIG BANG", "MONEY GOD"
     };
 
-    static int level(double amount) {
-        return (int) Math.min(49, amount / 100e6);
+    // Poia skini paizei se kathe 100M. 100M=fireworks, 500M=jackpot, 1B=nuke.
+    private static final int[] ORDER = {
+        11, 17, 15, 12, 50, 10, 13, 18, 20, 43,
+        21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 44, 45, 46, 47, 48, 49,
+        // ULTRA ekdoseis
+        30, 31, 35, 36, 40, 41, 44, 45, 46, 47, 48, 49
+    };
+
+    static int tier(double amount) {
+        return (int) Math.max(0, Math.min(49, amount / 100e6 - 1));
+    }
+
+    static String title(int tier) {
+        int scene = ORDER[tier];
+        String name = scene == 50 ? "JACKPOT" : NAMES[scene];
+        return tier >= 38 ? "ULTRA " + name : name;
+    }
+
+    void show(int tier) {
+        int scene = ORDER[tier];
+        // Apalo xromatisto fonto pou skotinia pros ta kato
+        int base = hue(tier * 0.13f);
+        for (int y = 0; y < h; y += 15) g.fill(-10, y, w + 10, y + 15, argb((int) ((20 + y / 3) * fade), darker(base)));
+        glow(cx, 110, 150, base);
+        if (scene == 50) jackpot();
+        else draw(scene);
+        if (tier >= 38) { fireworks(6); fall(COIN, 45, 120, 3); }
+        sparkles(40);
+    }
+
+    /** 50M - 100M */
+    void party() {
+        float s = age / 1000f;
+        tint(hue(s * 0.12f), 70);
+        glow(cx, 130, 170, hue(s * 0.12f + 0.5f));
+        rays(cx, 130, 0xFFDD55, 18);
+        fireworks(7);
+        burst(cx, 130, 200, 220, -1);
+        fall(CASH, 45, 110, 3);
+        fall(COIN, 35, 90, 3);
+        for (int i = 0; i < 8; i++) sprite(STAR, w * (i + 0.5f) / 8, h - 30 - (float) Math.abs(Math.sin(s * 4 + i)) * 45, 4);
+        sparkles(60);
+    }
+
+    /** Lampakia giro giro pou anavosvinoun (arga, oxi strobo). */
+    void lights() {
+        int step = (int) (age / 350);
+        for (int x = 8, i = 0; x < w; x += 22, i++) {
+            bulb(x, 6, i + step);
+            bulb(x, h - 6, i + step + 1);
+        }
+        for (int y = 28, i = 0; y < h - 12; y += 22, i++) {
+            bulb(6, y, i + step);
+            bulb(w - 6, y, i + step + 1);
+        }
+    }
+
+    private void bulb(int x, int y, int i) {
+        boolean on = i % 2 == 0;
+        int c = hue(i * 0.09f);
+        if (on) disc(x, y, 8, argb((int) (90 * fade), c), true);
+        disc(x, y, 4, on ? c : darker(c));
+    }
+
+    private static int darker(int rgb) {
+        return (rgb >> 2) & 0x3F3F3F;
+    }
+
+    private void glow(float x, float y, float r, int rgb) {
+        for (int i = 4; i >= 1; i--) disc(x, y, r * i / 4, argb((int) (16 * fade), rgb), true);
+    }
+
+    private void sparkles(int n) {
+        for (int i = 0; i < n; i++) {
+            float clock = age / 700f + i * 0.137f;
+            Random r = rnd(i * 31 + (int) clock);
+            int size = (int) (Math.sin(mod(clock, 1) * Math.PI) * 4);
+            int x = r.nextInt(w), y = r.nextInt(h);
+            g.fill(x - size, y, x + size + 1, y + 1, col(0xFFFFFF));
+            g.fill(x, y - size, x + 1, y + size + 1, col(0xFFFFFF));
+        }
+    }
+
+    private void jackpot() {
+        float s = age / 1000f;
+        rays(cx, 110, 0xFFDD55, 20);
+        g.fill(cx - 100, 62, cx + 100, 158, col(0xAA1122));
+        g.fill(cx - 94, 68, cx + 94, 152, col(0xFFD700));
+        String[][] icons = {CROWN, DIAMOND, COIN, HEART, STAR};
+        for (int i = 0; i < 3; i++) {
+            int x = cx - 60 + i * 60;
+            g.fill(x - 27, 74, x + 27, 146, col(0xFFFFFF));
+            boolean stopped = s > 1.4f + i * 0.8f;
+            String[] icon = stopped ? CROWN : icons[(int) (age / 110 + i * 2) % icons.length];
+            sprite(icon, x, 110, 5);
+        }
+        if (s > 3.1f) {
+            fountain(cx - 90, 260, 90, 0xFFDD22);
+            fountain(cx + 90, 260, 90, 0xFFBB00);
+            fall(COIN, 50, 140, 3);
+        }
     }
 
     // Pixel art. Kathe gramma einai ena xroma (des color()).
@@ -174,12 +273,16 @@ final class Scenes {
     }
 
     private void disc(float x, float y, float r, int rgb) {
+        disc(x, y, r, col(rgb), true);
+    }
+
+    private void disc(float x, float y, float r, int color, boolean raw) {
         int ir = Math.max(1, (int) r);
         if (x + ir < 0 || x - ir > w || y + ir < 0 || y - ir > h) return;
         int step = ir > 20 ? 2 : 1;
         for (int dy = -ir; dy < ir; dy += step) {
             int half = (int) Math.sqrt(Math.max(0, ir * ir - dy * dy));
-            g.fill((int) x - half, (int) y + dy, (int) x + half + 1, (int) y + dy + step, col(rgb));
+            g.fill((int) x - half, (int) y + dy, (int) x + half + 1, (int) y + dy + step, color);
         }
     }
 
